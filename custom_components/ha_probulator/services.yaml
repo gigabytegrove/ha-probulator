@@ -115,6 +115,29 @@ import_config:
       selector:
         object:
 
+heartbeat:
+  name: Record heartbeat
+  description: Record successful completion of an explicitly configured heartbeat target.
+  fields:
+    target_id:
+      name: Target ID
+      required: true
+      selector:
+        text:
+
+report:
+  name: Availability report
+  description: Return observed availability windows, incident history, and CSV text.
+  fields:
+    target_id:
+      name: Target ID
+      selector:
+        text:
+    group:
+      name: Group
+      selector:
+        text:
+
 suggest_targets:
   name: Suggest targets
   description: Return possible monitoring targets from host/IP attributes Home Assistant already knows. This performs no subnet or port scan.

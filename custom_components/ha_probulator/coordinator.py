@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import zlib
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -53,8 +53,11 @@ from .const import (
     EVENT_STATUS_CHANGED,
     NAME,
 )
+from .history import AvailabilityHistory
 from .metrics import ProbeMetrics
-from .probe import async_tcp_probe
+from .operations import notification_transition, scheduled_maintenance
+from .probe import ProbeSample, async_tcp_probe
+from .protocols import async_protocol_probe
 from .runtime import ProbulatorRuntimeManager
 from .validation import format_target, safe_retries_for_budget
 
@@ -77,6 +80,14 @@ class ProbulatorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.target_id = str(entry.data.get(CONF_TARGET_ID, entry.entry_id))
         self.host = str(entry.data[CONF_HOST])
         self.port = int(entry.data[CONF_PORT])
+        self.probe_options = dict(entry.options)
+        self.probe_type = str(entry.options.get("probe_type", "tcp"))
+        self.history = AvailabilityHistory(
+            manager.restore_history(self.target_id),
+            retention_days=int(entry.options.get("history_retention_days", 365)),
+        )
+        self._history_report_at = 0.0
+        self._history_report: dict[str, Any] = {}
         self.group = str(entry.options.get(CONF_GROUP, DEFAULT_GROUP)).strip()
         self.icon = (
             str(entry.options.get(CONF_ICON, DEFAULT_ICON)).strip() or DEFAULT_ICON
@@ -247,7 +258,11 @@ class ProbulatorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         monitoring_enabled = self.manager.monitoring_enabled(self.target_id)
-        maintenance = self.manager.in_maintenance(self.target_id)
+        maintenance = self.manager.in_maintenance(
+            self.target_id
+        ) or scheduled_maintenance(
+            str(self.probe_options.get("maintenance_schedule", "")), datetime.now(UTC)
+        )
 
         probe_cycle_ms = None
         probe_queue_wait_ms = None
@@ -264,13 +279,40 @@ class ProbulatorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     (loop.time() - queue_started) * 1000.0,
                     3,
                 )
-                sample = await async_tcp_probe(
-                    self.host,
-                    self.port,
-                    timeout=self.timeout,
-                    retries=self.retries,
-                    retry_delay=self.retry_delay,
-                )
+                if self.probe_type == "heartbeat":
+                    now = datetime.now(UTC)
+                    heartbeat = self.manager.heartbeat_at(self.target_id)
+                    age = (
+                        max(0, (now - heartbeat).total_seconds()) if heartbeat else None
+                    )
+                    healthy = age is not None and age <= int(
+                        self.probe_options.get("heartbeat_max_age", 300)
+                    )
+                    sample = ProbeSample(
+                        now,
+                        healthy,
+                        None,
+                        1,
+                        None if healthy else "heartbeat_missing_or_stale",
+                        {"heartbeat_age_seconds": age},
+                    )
+                elif self.probe_type == "tcp":
+                    sample = await async_tcp_probe(
+                        self.host,
+                        self.port,
+                        timeout=self.timeout,
+                        retries=self.retries,
+                        retry_delay=self.retry_delay,
+                    )
+                else:
+                    sample = await async_protocol_probe(
+                        self.host,
+                        self.port,
+                        timeout=self.timeout,
+                        retries=self.retries,
+                        retry_delay=self.retry_delay,
+                        options=self.probe_options,
+                    )
             probe_cycle_ms = round((loop.time() - cycle_started) * 1000.0, 3)
             snapshot = self.metrics.record(sample)
             self.manager.persist_metrics(self.target_id, snapshot)
@@ -308,6 +350,35 @@ class ProbulatorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         snapshot["probe_cycle_ms"] = probe_cycle_ms
         snapshot["probe_queue_wait_ms"] = probe_queue_wait_ms
+        snapshot["probe_type"] = self.probe_type
+        snapshot["logical_device"] = self.probe_options.get("logical_device", "")
+        snapshot["critical_service"] = self.probe_options.get("critical_service", True)
+        snapshot["availability_goal"] = self.probe_options.get(
+            "availability_goal", 99.9
+        )
+        snapshot["probe_details"] = sample.details or {} if sample is not None else {}
+        now = datetime.now(UTC)
+        history_state = (
+            "planned"
+            if maintenance and monitoring_enabled
+            else "unknown"
+            if not monitoring_enabled or snapshot["reachable"] is None
+            else "available"
+            if snapshot["reachable"]
+            else "offline"
+        )
+        self.history.observe(
+            now,
+            history_state,
+            maximum_gap=float(snapshot["current_scan_interval"]) + 65.0,
+        )
+        self.manager.persist_history(self.target_id, self.history.dump())
+        monotonic = asyncio.get_running_loop().time()
+        if not self._history_report or monotonic - self._history_report_at >= 60:
+            self._history_report = self.history.report(now)
+            self._history_report_at = monotonic
+        snapshot["availability_windows"] = self._history_report
+        snapshot["recent_incidents"] = self.history.incident_report(limit=10)
 
         current_status = str(snapshot["status"])
         previous_status = self._last_effective_status
@@ -352,6 +423,32 @@ class ProbulatorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 },
             )
 
+        action = str(self.probe_options.get("notify_action", ""))
+        if action and action.startswith("notify."):
+            event = notification_transition(
+                previous_status,
+                current_status,
+                self.manager.notified(self.target_id),
+                bool(self.probe_options.get("notify_recovery", True)),
+            )
+            if event == "clear":
+                self.manager.set_notified(self.target_id, False)
+            elif event:
+                try:
+                    async with asyncio.timeout(10):
+                        await self.hass.services.async_call(
+                            "notify",
+                            action.split(".", 1)[1],
+                            {
+                                "title": "HA Probulator",
+                                "message": f"{self.entry.title}: {event}",
+                            },
+                            blocking=True,
+                        )
+                except Exception:
+                    _LOGGER.warning("HA Probulator notification delivery failed")
+                else:
+                    self.manager.set_notified(self.target_id, event == "offline")
         self._last_effective_status = current_status
         self._has_update = True
 

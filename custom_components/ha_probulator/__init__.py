@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.panel_custom import async_register_panel
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -66,6 +67,15 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
                 [StaticPathConfig(CARD_PATH, str(card_file), cache_headers=True)]
             )
             add_extra_js_url(hass, f"{CARD_PATH}?v={VERSION}")
+            await async_register_panel(
+                hass,
+                frontend_url_path="ha-probulator",
+                webcomponent_name="probulator",
+                sidebar_title="HA Probulator",
+                sidebar_icon="mdi:lan-connect",
+                module_url=f"{CARD_PATH}?v={VERSION}",
+                require_admin=True,
+            )
         domain_data[DATA_FRONTEND_REGISTERED] = True
 
     return True
