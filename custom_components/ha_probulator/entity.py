@@ -29,6 +29,6 @@ class ProbulatorEntity(CoordinatorEntity[ProbulatorCoordinator]):
             identifiers={(DOMAIN, target_id)},
             name=entry.title,
             manufacturer="Gigabyte Grove",
-            model="HA Probulator TCP Target",
+            model="HA Probulator Target",
             sw_version=VERSION,
         )

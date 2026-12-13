@@ -144,6 +144,13 @@ class ProbulatorReachableSensor(ProbulatorEntity, BinarySensorEntity):
             "warning_latency_ms": data.get("warning_latency_ms"),
             "critical_latency_ms": data.get("critical_latency_ms"),
             "latency_history": data.get("latency_history", []),
+            "probe_type": data.get("probe_type", "tcp"),
+            "logical_device": data.get("logical_device", ""),
+            "critical_service": data.get("critical_service", True),
+            "availability_goal": data.get("availability_goal", 99.9),
+            "probe_details": data.get("probe_details", {}),
+            "availability_windows": data.get("availability_windows", {}),
+            "recent_incidents": data.get("recent_incidents", []),
         }
 
 

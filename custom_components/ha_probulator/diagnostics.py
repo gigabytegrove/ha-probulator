@@ -14,7 +14,7 @@ from .const import DATA_MANAGER, DOMAIN
 from .coordinator import ProbulatorCoordinator
 from .runtime import ProbulatorRuntimeManager
 
-TO_REDACT = {CONF_HOST, "target"}
+TO_REDACT = {CONF_HOST, "target", "probe_path", "http_contains", "json_pointer", "json_expected", "dns_name", "udp_request_hex", "udp_response_hex", "notify_action", "logical_device", "maintenance_schedule"}
 
 
 async def async_get_config_entry_diagnostics(
@@ -34,7 +34,7 @@ async def async_get_config_entry_diagnostics(
         "entry": {
             "title": entry.title,
             "data": async_redact_data(dict(entry.data), TO_REDACT),
-            "options": dict(entry.options),
+            "options": async_redact_data(dict(entry.options), TO_REDACT),
         },
         "state": async_redact_data(data, TO_REDACT),
         "runtime": async_redact_data(runtime, TO_REDACT),

@@ -1,4 +1,4 @@
-const PROBULATOR_FRONTEND_VERSION = "1.3.1";
+const PROBULATOR_FRONTEND_VERSION = "2.0.0";
 
 const PROBULATOR_STYLE = `
   :host {
@@ -796,8 +796,8 @@ function fieldValue(key, stateObj, config = {}) {
       : "—";
     case "maintenance_until": return fmtTime(a.maintenance_until);
     case "error": return a.last_error || "—";
-    case "probe_type": return "TCP";
-    case "service": return "TCP Service";
+    case "probe_type": return String(a.probe_type || "tcp").toUpperCase();
+    case "service": return `${String(a.probe_type || "tcp").toUpperCase()} Service`;
     default: return "—";
   }
 }
@@ -1530,3 +1530,115 @@ if (!existing.has("probulator-manager-card")) {
 }
 
 console.info(`%c HA Probulator %c cards loaded`, "background:#03a9f4;color:#fff;font-weight:700;padding:2px 5px;border-radius:3px", "");
+
+
+// HA Probulator 2.0 operational views. Use native HA theme variables and safe text.
+const probulatorViews = {
+  uptime: ["Uptime", "Observed availability and coverage"],
+  incident: ["Incidents", "Active and resolved outages"],
+  latency: ["Latency", "Recent measurements and latency statistics"],
+  dependency: ["Dependencies", "Upstream and downstream relationships"],
+  certificate: ["Certificates", "TLS certificate validity and expiry"],
+  device: ["Devices", "Logical devices and their service checks"],
+  wan: ["WAN health", "Independent endpoint checks from Home Assistant"],
+  "status-board": ["Status board", "Current status of selected targets"],
+};
+const probulatorPercent = (value) => typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(2)}%` : "—";
+const probulatorName = (state) => state.attributes.target_name || state.attributes.friendly_name || state.entity_id;
+const probulatorTargetStates = (hass, config) => Object.values(hass?.states || {}).filter((state) => {
+  const a = state.attributes || {};
+  return a.probulator === true && a.probulator_kind === "target" &&
+    (!config.entity || config.entity === state.entity_id) &&
+    (!config.group || String(a.group || "").toLowerCase() === String(config.group).toLowerCase());
+}).sort((a, b) => probulatorName(a).localeCompare(probulatorName(b)));
+const probulatorStatus = (state) => String(state.attributes.status || "unknown");
+const probulatorGood = (status) => ["online", "degraded", "unstable"].includes(status);
+const probulatorStatusClass = (status) => status === "online" ? "good" : ["offline", "dependency_offline"].includes(status) ? "bad" : "neutral";
+function probulatorServiceStatus(members) {
+  const active = members.filter((s) => !["maintenance", "disabled"].includes(probulatorStatus(s)));
+  if (!active.length) return "unknown";
+  if (active.some((s) => s.attributes.critical_service !== false && ["offline", "dependency_offline"].includes(probulatorStatus(s)))) return "offline";
+  if (active.some((s) => !["online", "degraded", "unstable", "offline", "dependency_offline"].includes(probulatorStatus(s)))) return "unknown";
+  return active.every((s) => probulatorStatus(s) === "online") ? "online" : "degraded";
+}
+class ProbulatorOperationalEditor extends ProbulatorFormEditor {
+  constructor() {
+    super();
+    this.configure([
+      {name:"title", selector:{text:{}}},
+      {name:"entity", selector:{entity:{domain:["binary_sensor"]}}},
+      {name:"group", selector:{text:{}}},
+      {name:"period", selector:{select:{options:["24h","7d","30d","90d","365d"],mode:"dropdown"}}},
+    ], {title:"Title",entity:"Optional target",group:"Optional group",period:"Availability period"});
+  }
+}
+class ProbulatorOperationalCard extends HTMLElement {
+  constructor() { super(); this.attachShadow({mode:"open"}); this._config = {}; }
+  static getConfigElement() { return document.createElement("probulator-operational-editor"); }
+  static getStubConfig() { return {}; }
+  getCardSize() { return 4; }
+  getGridOptions() { return {columns:12, rows:"auto", min_columns:6}; }
+  setConfig(config) { this._config = {...config}; this._render(); }
+  set hass(value) { this._hass = value; this._render(); }
+  _render() {
+    if (!this.shadowRoot || !this._hass) return;
+    const kind = this.constructor.kind;
+    const targets = probulatorTargetStates(this._hass, this._config);
+    const period = ["24h","7d","30d","90d","365d"].includes(this._config.period) ? this._config.period : "30d";
+    const title = this._config.title || probulatorViews[kind][0];
+    const row = (name, detail, value, status = "unknown") => `<div class="line"><div><strong>${esc(name)}</strong><small>${esc(detail)}</small></div><span class="${probulatorStatusClass(status)}">${esc(value)}</span></div>`;
+    let body = "";
+    if (kind === "uptime") {
+      body = targets.map((s) => {
+        const report = s.attributes.availability_windows?.[period];
+        if (!report) return row(probulatorName(s),"Awaiting observations","—");
+        const total = Number(report.available_seconds || 0)+Number(report.offline_seconds || 0)+Number(report.planned_seconds || 0)+Number(report.unknown_seconds || 0);
+        const bars = [["good",report.available_seconds],["bad",report.offline_seconds],["planned",report.planned_seconds],["neutral",report.unknown_seconds]].map(([color, seconds]) => `<span class="${color}" style="flex:${Math.max(0, Math.min(100, total ? Number(seconds || 0)/total*100 : 0))}"></span>`).join("");
+        return `<section>${row(probulatorName(s),`Coverage ${probulatorPercent(report.coverage)} · ${period}`,probulatorPercent(report.availability),report.availability >= Number(s.attributes.availability_goal || 99.9) && report.availability != null ? "online" : "unknown")}<div class="bar" role="img" aria-label="Available, offline, planned and unobserved proportions">${bars}</div><small>Offline ${esc(secondsText(report.offline_seconds))} · Unknown ${esc(secondsText(report.unknown_seconds))}</small></section>`;
+      }).join("");
+    } else if (kind === "incident") {
+      const incidents = targets.flatMap((s) => (s.attributes.recent_incidents || []).map((i) => ({...i,name:probulatorName(s)}))).sort((a,b) => String(b.start).localeCompare(String(a.start)));
+      body = incidents.map((i) => row(i.name, `${fmtTime(i.start)}${i.uncertain ? " · incomplete coverage" : ""}`, `${i.end ? secondsText(i.observed_downtime) : "Active"}`, i.end ? "unknown" : "offline")).join("");
+    } else if (kind === "latency") {
+      body = targets.map((s) => `<section>${row(probulatorName(s),`Average ${fmtMs(s.attributes.average_response_time_ms)} · P95 ${fmtMs(s.attributes.p95_response_time_ms)}`,fmtMs(s.attributes.response_time_ms),probulatorStatus(s))}${sparkline(s.attributes.latency_history)}</section>`).join("");
+    } else if (kind === "dependency") {
+      body = targets.map((s) => row(probulatorName(s), s.attributes.dependency_name ? `Upstream: ${s.attributes.dependency_name} (${s.attributes.dependency_status || "unknown"})` : "No upstream dependency", probulatorStatus(s),probulatorStatus(s))).join("");
+    } else if (kind === "certificate") {
+      body = targets.filter((s) => s.attributes.probe_type === "tls").map((s) => {
+        const d = s.attributes.probe_details || {};
+        return row(probulatorName(s),d.certificate_expires_at ? fmtTime(d.certificate_expires_at) : s.attributes.last_error || "Awaiting certificate",d.certificate_days_remaining != null ? `${d.certificate_days_remaining} days` : "—",probulatorStatus(s));
+      }).join("");
+    } else if (kind === "device") {
+      const groups = new Map();
+      for (const s of targets) { const key = s.attributes.logical_device || probulatorName(s); if (!groups.has(key)) groups.set(key,[]); groups.get(key).push(s); }
+      body = [...groups].map(([name, members]) => `<section>${row(name,`${members.length} service checks`,probulatorServiceStatus(members),probulatorServiceStatus(members))}<div class="children">${members.map(s=>row(probulatorName(s),`${String(s.attributes.probe_type||"tcp").toUpperCase()} · ${s.attributes.critical_service === false ? "Optional" : "Critical"}`,probulatorStatus(s),probulatorStatus(s))).join("")}</div></section>`).join("");
+    } else {
+      const active = targets.filter(s=>!["maintenance","disabled"].includes(probulatorStatus(s)));
+      if (kind === "wan") body = `<p>${active.filter(s=>probulatorGood(probulatorStatus(s))).length} of ${active.length} active checks reachable. This measures the route used by Home Assistant, not independent WAN interfaces.</p>`;
+      body += targets.map(s=>row(probulatorName(s),`${String(s.attributes.probe_type||"tcp").toUpperCase()} · ${fmtMs(s.attributes.response_time_ms)}`,probulatorStatus(s),probulatorStatus(s))).join("");
+    }
+    this.shadowRoot.innerHTML = `<ha-card><style>:host{display:block}ha-card{padding:16px;color:var(--primary-text-color);font:inherit}h2{font-size:1.25rem;font-weight:600;margin:0 0 12px}p,small{color:var(--secondary-text-color)}small{display:block;margin-top:4px;font-size:.82rem;overflow-wrap:anywhere}.line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--divider-color);overflow-wrap:anywhere}.line>div{min-width:0}.line>span{text-align:right;flex-shrink:0;font-weight:600}.good{color:var(--success-color,var(--primary-text-color))}.bad{color:var(--error-color,var(--primary-text-color))}.neutral{color:var(--secondary-text-color)}section{padding-bottom:12px}.children{padding-inline-start:16px}.bar{display:flex;gap:1px;height:12px;margin:8px 0;border-radius:3px;overflow:hidden}.bar .good{background:var(--success-color,#29966b)}.bar .bad{background:var(--error-color,#ce4444)}.bar .planned{background:var(--warning-color,#b78222)}.bar .neutral{background:var(--divider-color,#888)}@media(max-width:400px){ha-card{padding:12px}.line{gap:8px}}</style><h2>${esc(title)}</h2>${body || `<p>No matching ${kind === "incident" ? "incidents" : "targets"}.</p>`}</ha-card>`;
+  }
+}
+if (!customElements.get("probulator-operational-editor")) customElements.define("probulator-operational-editor",ProbulatorOperationalEditor);
+for (const [kind,[name,description]] of Object.entries(probulatorViews)) {
+  const type = `probulator-${kind}-card`;
+  if (!customElements.get(type)) {
+    class OperationalView extends ProbulatorOperationalCard { static kind = kind; }
+    customElements.define(type,OperationalView);
+  }
+  if (!window.customCards.some(card=>card.type === type)) window.customCards.push({type,name:`HA Probulator ${name}`,description,preview:true,documentationURL:"https://github.com/gigabytegrove/ha-probulator"});
+}
+class HaProbulatorPanel extends HTMLElement {
+  constructor() { super(); this.attachShadow({mode:"open"}); this._views = []; }
+  set hass(value) { this._hass=value; if(!this._views.length)this._render(); for(const view of this._views)view.hass=value; }
+  _render() {
+    if (!this._hass || !this.shadowRoot) return;
+    this.shadowRoot.innerHTML = `<style>:host{display:block;background:var(--primary-background-color);color:var(--primary-text-color);min-height:100%;font:inherit}header{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid var(--divider-color);gap:12px;flex-wrap:wrap}h1{font-size:1.5rem;margin:0}a{color:var(--primary-color);text-decoration:underline}a:focus-visible{outline:2px solid var(--primary-color);outline-offset:4px}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:24px;max-width:1500px;margin:auto}.wide{grid-column:1/-1}@media(max-width:800px){main{grid-template-columns:minmax(0,1fr);padding:12px}header{padding:14px 12px}}</style><header><h1>HA Probulator</h1><a href="/config/integrations">Manage integration entries</a></header><main></main>`;
+    const main=this.shadowRoot.querySelector("main");
+    for(const [type,wide] of [["probulator-manager-card",true],["probulator-uptime-card",false],["probulator-incident-card",false],["probulator-device-card",false],["probulator-dependency-card",false],["probulator-certificate-card",false],["probulator-latency-card",false]]) {
+      const card=document.createElement(type); if(wide)card.classList.add("wide"); card.setConfig({}); main.appendChild(card); this._views.push(card);
+    }
+  }
+}
+if(!customElements.get("ha-panel-probulator"))customElements.define("ha-panel-probulator",HaProbulatorPanel);
