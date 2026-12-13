@@ -14,11 +14,11 @@
       },
       "reconfigure": {
         "title": "Reconfigure target",
-        "description": "Change the target name, host, or TCP port.",
+        "description": "Configure the monitored target name, host and service port.",
         "data": {
           "name": "Name",
           "host": "Host or IP address",
-          "port": "TCP port"
+          "port": "Service port"
         }
       },
       "monitoring": {
@@ -41,13 +41,32 @@
           "degraded_scan_interval": "Degraded probe interval",
           "offline_scan_interval": "Offline probe interval",
           "flap_window": "Flap detection window",
-          "flap_threshold": "Flap transition threshold"
+          "flap_threshold": "Flap transition threshold",
+          "probe_type": "Probe protocol",
+          "probe_path": "Service path",
+          "http_status": "Expected HTTP status",
+          "http_contains": "Expected response text",
+          "json_pointer": "JSON pointer",
+          "json_expected": "Expected JSON value",
+          "dns_name": "DNS query name",
+          "dns_type": "DNS record type",
+          "certificate_days": "Minimum certificate lifetime (days)",
+          "udp_request_hex": "UDP request (hex)",
+          "udp_response_hex": "Expected UDP response (hex)",
+          "history_retention_days": "Availability history retention",
+          "logical_device": "Logical device",
+          "critical_service": "Critical service",
+          "availability_goal": "Availability objective (%)",
+          "maintenance_schedule": "Weekly maintenance (JSON)",
+          "notify_action": "Notification action",
+          "notify_recovery": "Notify on recovery",
+          "heartbeat_max_age": "Heartbeat maximum age (seconds)"
         },
         "data_description": {
           "group": "Optional label used by HA Probulator overview and summary cards.",
           "icon": "Icon used by target entities and custom cards.",
           "scan_interval": "Seconds between probe cycles.",
-          "timeout": "Seconds allowed for each TCP connection attempt.",
+          "timeout": "Seconds allowed for each complete probe attempt.",
           "retries": "Extra attempts within a probe cycle after the first attempt fails.",
           "retry_delay": "Seconds to wait between retry attempts.",
           "failure_threshold": "Consecutive failed probe cycles required before the target becomes offline.",
@@ -60,21 +79,40 @@
           "degraded_scan_interval": "Seconds between probes while the underlying target is degraded, unstable, or still establishing state.",
           "offline_scan_interval": "Seconds between probes while the underlying target is offline.",
           "flap_window": "Number of recent probe results used to detect rapid success/failure changes.",
-          "flap_threshold": "Number of success/failure transitions inside the flap window required to mark the target Unstable."
+          "flap_threshold": "Number of success/failure transitions inside the flap window required to mark the target Unstable.",
+          "probe_type": "Existing targets remain TCP until explicitly changed.",
+          "probe_path": "HTTP, HTTPS, RTSP and WebSocket only. Relative to the configured host, such as /health.",
+          "http_status": "HTTP or HTTPS only; exact response status.",
+          "http_contains": "HTTP or HTTPS only. Optional literal text. Maximum response size is 256 KiB.",
+          "json_pointer": "Optional RFC 6901 pointer, such as /status. Leave blank for the entire JSON response.",
+          "json_expected": "Optional JSON literal such as true, 42, or \"healthy\".",
+          "dns_name": "DNS only. Select a name that the configured resolver should answer.",
+          "dns_type": "DNS only.",
+          "certificate_days": "TLS only. Certificates must be trusted, match the host and have at least this many days left.",
+          "udp_request_hex": "Generic UDP only; exact byte payload, up to 512 bytes.",
+          "udp_response_hex": "Generic UDP only; exact expected response bytes, up to 512 bytes.",
+          "history_retention_days": "Retain observed uptime and incidents for up to this many days. Unobserved time is unknown.",
+          "logical_device": "Use the same name to group checks belonging to the same device.",
+          "critical_service": "A failed critical service marks the logical device offline.",
+          "availability_goal": "Desired observed availability; unknown time is not counted as uptime.",
+          "maintenance_schedule": "Optional JSON with timezone, days (ISO weekdays 1–7), start and end (HH:MM).",
+          "notify_action": "Optional existing notify.* action accepting title and message. Leave blank for no notifications.",
+          "notify_recovery": "Send a recovery notice after a successfully notified outage.",
+          "heartbeat_max_age": "Heartbeat only: maximum time since the last heartbeat action."
         }
       },
       "target": {
         "title": "Add target",
-        "description": "Enter the address and TCP service HA Probulator should monitor.",
+        "description": "Configure the monitored target name, host and service port.",
         "data": {
           "name": "Name",
           "host": "Host or IP address",
-          "port": "TCP port"
+          "port": "Service port"
         },
         "data_description": {
           "name": "Friendly name used for the Home Assistant device.",
           "host": "DNS name or IP address reachable from Home Assistant.",
-          "port": "TCP service port to probe. The suggested value comes from the selected target type."
+          "port": "Service port. ICMP and heartbeat ignore this field."
         }
       }
     },
@@ -88,7 +126,9 @@
       "critical_must_exceed_warning": "Critical latency must be greater than warning latency.",
       "probe_budget_too_large": "The timeout/retry combination could keep a probe cycle busy for more than 60 seconds. Reduce the timeout, retries, or retry delay.",
       "flap_threshold_too_high": "The flap transition threshold must be lower than the flap detection window.",
-      "dependency_cycle": "That dependency would create a dependency loop."
+      "dependency_cycle": "That dependency would create a dependency loop.",
+      "invalid_probe_option": "Check this protocol option and its supported value.",
+      "invalid_operation_option": "Check the operational option and its supported value."
     },
     "abort": {
       "already_configured": "That host and TCP port are already being monitored.",
@@ -118,13 +158,32 @@
           "degraded_scan_interval": "Degraded probe interval",
           "offline_scan_interval": "Offline probe interval",
           "flap_window": "Flap detection window",
-          "flap_threshold": "Flap transition threshold"
+          "flap_threshold": "Flap transition threshold",
+          "probe_type": "Probe protocol",
+          "probe_path": "Service path",
+          "http_status": "Expected HTTP status",
+          "http_contains": "Expected response text",
+          "json_pointer": "JSON pointer",
+          "json_expected": "Expected JSON value",
+          "dns_name": "DNS query name",
+          "dns_type": "DNS record type",
+          "certificate_days": "Minimum certificate lifetime (days)",
+          "udp_request_hex": "UDP request (hex)",
+          "udp_response_hex": "Expected UDP response (hex)",
+          "history_retention_days": "Availability history retention",
+          "logical_device": "Logical device",
+          "critical_service": "Critical service",
+          "availability_goal": "Availability objective (%)",
+          "maintenance_schedule": "Weekly maintenance (JSON)",
+          "notify_action": "Notification action",
+          "notify_recovery": "Notify on recovery",
+          "heartbeat_max_age": "Heartbeat maximum age (seconds)"
         },
         "data_description": {
           "group": "Optional label used by HA Probulator overview and summary cards.",
           "icon": "Icon used by target entities and custom cards.",
           "scan_interval": "Seconds between probe cycles.",
-          "timeout": "Seconds allowed for each TCP connection attempt.",
+          "timeout": "Seconds allowed for each complete probe attempt.",
           "retries": "Extra attempts within a probe cycle after the first attempt fails.",
           "retry_delay": "Seconds to wait between retry attempts.",
           "failure_threshold": "Consecutive failed probe cycles required before the target becomes offline.",
@@ -137,7 +196,26 @@
           "degraded_scan_interval": "Seconds between probes while the underlying target is degraded, unstable, or still establishing state.",
           "offline_scan_interval": "Seconds between probes while the underlying target is offline.",
           "flap_window": "Number of recent probe results used to detect rapid success/failure changes.",
-          "flap_threshold": "Number of success/failure transitions inside the flap window required to mark the target Unstable."
+          "flap_threshold": "Number of success/failure transitions inside the flap window required to mark the target Unstable.",
+          "probe_type": "Existing targets remain TCP until explicitly changed.",
+          "probe_path": "HTTP, HTTPS, RTSP and WebSocket only. Relative to the configured host, such as /health.",
+          "http_status": "HTTP or HTTPS only; exact response status.",
+          "http_contains": "HTTP or HTTPS only. Optional literal text. Maximum response size is 256 KiB.",
+          "json_pointer": "Optional RFC 6901 pointer, such as /status. Leave blank for the entire JSON response.",
+          "json_expected": "Optional JSON literal such as true, 42, or \"healthy\".",
+          "dns_name": "DNS only. Select a name that the configured resolver should answer.",
+          "dns_type": "DNS only.",
+          "certificate_days": "TLS only. Certificates must be trusted, match the host and have at least this many days left.",
+          "udp_request_hex": "Generic UDP only; exact byte payload, up to 512 bytes.",
+          "udp_response_hex": "Generic UDP only; exact expected response bytes, up to 512 bytes.",
+          "history_retention_days": "Retain observed uptime and incidents for up to this many days. Unobserved time is unknown.",
+          "logical_device": "Use the same name to group checks belonging to the same device.",
+          "critical_service": "A failed critical service marks the logical device offline.",
+          "availability_goal": "Desired observed availability; unknown time is not counted as uptime.",
+          "maintenance_schedule": "Optional JSON with timezone, days (ISO weekdays 1–7), start and end (HH:MM).",
+          "notify_action": "Optional existing notify.* action accepting title and message. Leave blank for no notifications.",
+          "notify_recovery": "Send a recovery notice after a successfully notified outage.",
+          "heartbeat_max_age": "Heartbeat only: maximum time since the last heartbeat action."
         }
       }
     },
@@ -147,7 +225,9 @@
       "group_too_long": "Group must be 80 characters or fewer.",
       "probe_budget_too_large": "The timeout/retry combination could keep a probe cycle busy for more than 60 seconds. Reduce the timeout, retries, or retry delay.",
       "flap_threshold_too_high": "The flap transition threshold must be lower than the flap detection window.",
-      "dependency_cycle": "That dependency would create a dependency loop."
+      "dependency_cycle": "That dependency would create a dependency loop.",
+      "invalid_probe_option": "Check this protocol option and its supported value.",
+      "invalid_operation_option": "Check the operational option and its supported value."
     }
   },
   "entity": {
@@ -240,6 +320,21 @@
       },
       "stable_since": {
         "name": "Stable since"
+      },
+      "availability_24h": {
+        "name": "Observed availability (24h)"
+      },
+      "availability_7d": {
+        "name": "Observed availability (7d)"
+      },
+      "availability_30d": {
+        "name": "Observed availability (30d)"
+      },
+      "availability_90d": {
+        "name": "Observed availability (90d)"
+      },
+      "availability_365d": {
+        "name": "Observed availability (365d)"
       }
     },
     "button": {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 
@@ -36,6 +37,7 @@ from .const import (
     SERVICE_START_MAINTENANCE,
     SERVICE_SUGGEST_TARGETS,
 )
+from .operations import report_csv
 from .runtime import ProbulatorRuntimeManager
 from .validation import ValidationError, normalize_host
 
@@ -380,8 +382,25 @@ async def _async_suggest_targets(
     }
 
 
+async def _async_heartbeat(hass: HomeAssistant, call: ServiceCall) -> None:
+    manager = _manager(hass)
+    target_id = str(call.data[ATTR_TARGET_ID])
+    target = manager.coordinator_for_target(target_id)
+    if target is None or target.probe_type != "heartbeat":
+        raise ServiceValidationError("Select a loaded heartbeat target")
+    await manager.async_heartbeat(target_id)
+
+
+async def _async_report(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    _manager_obj, targets = _targets_for_call(hass, call)
+    rows = [{"name": target.entry.title, "target_id": target.target_id, "availability_windows": target.history.report(datetime.now(UTC)), "incidents": target.history.incident_report(limit=2048)} for target in targets]
+    return {"targets": rows, "csv": report_csv(rows)}
+
+
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register administrator-only HA Probulator actions."""
+    async_register_admin_service(hass, DOMAIN, "heartbeat", partial(_async_heartbeat, hass), schema=vol.Schema({vol.Required(ATTR_TARGET_ID): cv.string}))
+    async_register_admin_service(hass, DOMAIN, "report", partial(_async_report, hass), schema=vol.Schema(TARGET_SCHEMA), supports_response=SupportsResponse.ONLY)
     async_register_admin_service(
         hass,
         DOMAIN,
