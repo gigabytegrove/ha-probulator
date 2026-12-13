@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0 — development candidate (unreleased)
+
+- Add optional application protocol checks, observed time-weighted availability, persistent incident history and reporting.
+- Add heartbeat action, logical-device labels and criticality, weekly maintenance and opt-in notifications.
+- Add eight operational cards and an administrator-only HA panel.
+- Preserve existing TCP defaults, entity unique IDs and prior card definitions. Full runtime qualification and remaining 2.0 features are outstanding.
+
 ## 1.3.1 - 2026-11-16
 
 Security and Home Assistant compatibility hardening:

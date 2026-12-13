@@ -1,5 +1,15 @@
 # HA Probulator
 
+> **2.0 development branch:** not a published or runtime-qualified release. The stable release remains 1.3.1. Existing targets default to TCP. The section below describes candidate functionality, not verified Home Assistant deployment behavior.
+
+## 2.0 candidate changes
+
+- TCP plus optional HTTP/HTTPS, HTTP content and JSON assertions, TLS certificate, DNS, ICMP, SSH, SMTP/STARTTLS, MQTT/MQTTS, RTSP OPTIONS, WebSocket, NTP, UDP and heartbeat checks. Application-specific checks use the configured host and service port; not all paths have been tested against real services. ICMP requires a usable ping executable and privileges; TLS verifies the system trust store; anonymous MQTT checks do not support authenticated brokers.
+- Observed availability windows and incident data with explicit unknown periods, bounded retention, and CSV reports via `ha_probulator.report`. `ha_probulator.heartbeat` records a configured heartbeat target using its stable ID.
+- Logical-device labels and critical/optional service checks, opt-in existing `notify.*` actions, one recurring weekly maintenance schedule per target, and availability objectives in target options.
+- Eight additional dashboard cards: uptime, incident, latency, dependency, certificate, device, WAN and status board. A native administrator-only sidebar panel combines the existing manager with operational cards. The WAN view describes the route from HA, not independently verified WAN paths.
+- Public-release gaps remain: full runtime qualification, compatibility matrix, independently routed WAN checks, discovery wizard, advanced policies, full historical charts/heatmaps, localization, Git-history audit and default HACS listing. No claims of release qualification.
+
 [![GitHub stars](https://img.shields.io/github/stars/gigabytegrove/ha-probulator?style=flat&label=Stars)](https://github.com/gigabytegrove/ha-probulator/stargazers)
 [![GitHub repository](https://img.shields.io/badge/GitHub-Repository-181717?logo=github&logoColor=white)](https://github.com/gigabytegrove/ha-probulator)
 [![Open issues](https://img.shields.io/github/issues/gigabytegrove/ha-probulator)](https://github.com/gigabytegrove/ha-probulator/issues)
