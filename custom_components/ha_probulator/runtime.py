@@ -348,7 +348,36 @@ class ProbulatorRuntimeManager:
 
     def runtime_snapshot(self, target_id: str) -> dict[str, Any]:
         """Return a copy of persistent runtime state for diagnostics."""
-        return dict(self._state(target_id))
+        return {key: value for key, value in self._state(target_id).items() if key != "availability_history"}
+
+    def heartbeat_at(self, target_id: str) -> datetime | None:
+        value = self._state(target_id).get("heartbeat_at")
+        try:
+            return datetime.fromisoformat(value) if value else None
+        except (ValueError, TypeError):
+            return None
+
+    async def async_heartbeat(self, target_id: str) -> None:
+        self._state(target_id)["heartbeat_at"] = datetime.now(UTC).isoformat()
+        self._schedule_save()
+        if coordinator := self._coordinators.get(target_id):
+            await coordinator.async_request_refresh()
+
+    def notified(self, target_id: str) -> bool:
+        return bool(self._state(target_id).get("notified", False))
+
+    def set_notified(self, target_id: str, value: bool) -> None:
+        self._state(target_id)["notified"] = value
+        self._schedule_save()
+
+    def restore_history(self, target_id: str) -> dict[str, Any]:
+        """Restore bounded availability history for one target."""
+        return dict(self._state(target_id).get("availability_history") or {})
+
+    def persist_history(self, target_id: str, history: dict[str, Any]) -> None:
+        """Save observation history through existing atomic HA storage."""
+        self._state(target_id)["availability_history"] = history
+        self._schedule_save()
 
     def restore_metrics(self, target_id: str) -> dict[str, Any]:
         """Return the persisted metric subset for a target."""

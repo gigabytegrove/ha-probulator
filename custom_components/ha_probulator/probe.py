@@ -33,6 +33,7 @@ class ProbeSample:
     latency_ms: float | None
     attempts: int
     error: str | None = None
+    details: dict[str, object] | None = None
 
 
 def _classify_error(exc: BaseException) -> str:
