@@ -348,7 +348,11 @@ class ProbulatorRuntimeManager:
 
     def runtime_snapshot(self, target_id: str) -> dict[str, Any]:
         """Return a copy of persistent runtime state for diagnostics."""
-        return {key: value for key, value in self._state(target_id).items() if key != "availability_history"}
+        return {
+            key: value
+            for key, value in self._state(target_id).items()
+            if key != "availability_history"
+        }
 
     def heartbeat_at(self, target_id: str) -> datetime | None:
         value = self._state(target_id).get("heartbeat_at")

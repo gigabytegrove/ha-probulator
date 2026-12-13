@@ -67,7 +67,15 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
                 [StaticPathConfig(CARD_PATH, str(card_file), cache_headers=True)]
             )
             add_extra_js_url(hass, f"{CARD_PATH}?v={VERSION}")
-            await async_register_panel(hass, frontend_url_path="ha-probulator", webcomponent_name="probulator", sidebar_title="HA Probulator", sidebar_icon="mdi:lan-connect", module_url=f"{CARD_PATH}?v={VERSION}", require_admin=True)
+            await async_register_panel(
+                hass,
+                frontend_url_path="ha-probulator",
+                webcomponent_name="probulator",
+                sidebar_title="HA Probulator",
+                sidebar_icon="mdi:lan-connect",
+                module_url=f"{CARD_PATH}?v={VERSION}",
+                require_admin=True,
+            )
         domain_data[DATA_FRONTEND_REGISTERED] = True
 
     return True

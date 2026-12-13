@@ -22,8 +22,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DATA_MANAGER, DOMAIN, VERSION
 from .coordinator import ProbulatorCoordinator
-from .history import WINDOWS
 from .entity import ProbulatorEntity
+from .history import WINDOWS
 from .runtime import ProbulatorRuntimeManager
 
 
@@ -283,7 +283,9 @@ SENSORS += tuple(
         suggested_display_precision=2,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda data, period=period: data.get("availability_windows", {}).get(period, {}).get("availability"),
+        value_fn=lambda data, period=period: (
+            data.get("availability_windows", {}).get(period, {}).get("availability")
+        ),
     )
     for period in WINDOWS
 )

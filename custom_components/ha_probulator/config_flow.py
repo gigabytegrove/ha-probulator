@@ -171,41 +171,105 @@ def _options_schema(
     merged = {**_default_options(), **defaults}
     return vol.Schema(
         {
-            vol.Optional("logical_device", default=merged["logical_device"]): selector.TextSelector(),
-            vol.Optional("critical_service", default=merged["critical_service"]): selector.BooleanSelector(),
-            vol.Optional("availability_goal", default=merged["availability_goal"]): selector.NumberSelector(
-                selector.NumberSelectorConfig(min=0.01, max=100, step=0.01, mode=selector.NumberSelectorMode.BOX)
+            vol.Optional(
+                "logical_device", default=merged["logical_device"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "critical_service", default=merged["critical_service"]
+            ): selector.BooleanSelector(),
+            vol.Optional(
+                "availability_goal", default=merged["availability_goal"]
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0.01, max=100, step=0.01, mode=selector.NumberSelectorMode.BOX
+                )
             ),
-            vol.Optional("maintenance_schedule", default=merged["maintenance_schedule"]): selector.TextSelector(),
-            vol.Optional("notify_action", default=merged["notify_action"]): selector.TextSelector(),
-            vol.Optional("notify_recovery", default=merged["notify_recovery"]): selector.BooleanSelector(),
-            vol.Optional("heartbeat_max_age", default=merged["heartbeat_max_age"]): selector.NumberSelector(
-                selector.NumberSelectorConfig(min=10, max=86400, step=1, mode=selector.NumberSelectorMode.BOX)
+            vol.Optional(
+                "maintenance_schedule", default=merged["maintenance_schedule"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "notify_action", default=merged["notify_action"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "notify_recovery", default=merged["notify_recovery"]
+            ): selector.BooleanSelector(),
+            vol.Optional(
+                "heartbeat_max_age", default=merged["heartbeat_max_age"]
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=10, max=86400, step=1, mode=selector.NumberSelectorMode.BOX
+                )
             ),
-            vol.Optional("probe_type", default=merged["probe_type"]): selector.SelectSelector(
+            vol.Optional(
+                "probe_type", default=merged["probe_type"]
+            ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[SelectOptionDict(value=key, label=label) for key, label in PROTOCOLS.items()],
+                    options=[
+                        SelectOptionDict(value=key, label=label)
+                        for key, label in PROTOCOLS.items()
+                    ],
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
-            vol.Optional("probe_path", default=merged["probe_path"]): selector.TextSelector(),
-            vol.Optional("http_status", default=merged["http_status"]): selector.NumberSelector(
-                selector.NumberSelectorConfig(min=100, max=599, step=1, mode=selector.NumberSelectorMode.BOX)
+            vol.Optional(
+                "probe_path", default=merged["probe_path"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "http_status", default=merged["http_status"]
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=100, max=599, step=1, mode=selector.NumberSelectorMode.BOX
+                )
             ),
-            vol.Optional("http_contains", default=merged["http_contains"]): selector.TextSelector(),
-            vol.Optional("json_pointer", default=merged["json_pointer"]): selector.TextSelector(),
-            vol.Optional("json_expected", default=merged["json_expected"]): selector.TextSelector(),
-            vol.Optional("dns_name", default=merged["dns_name"]): selector.TextSelector(),
-            vol.Optional("dns_type", default=merged["dns_type"]): selector.SelectSelector(
-                selector.SelectSelectorConfig(options=["A", "AAAA", "MX", "TXT", "NS", "CNAME", "SOA", "PTR", "SRV"], mode=selector.SelectSelectorMode.DROPDOWN)
+            vol.Optional(
+                "http_contains", default=merged["http_contains"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "json_pointer", default=merged["json_pointer"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "json_expected", default=merged["json_expected"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "dns_name", default=merged["dns_name"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "dns_type", default=merged["dns_type"]
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        "A",
+                        "AAAA",
+                        "MX",
+                        "TXT",
+                        "NS",
+                        "CNAME",
+                        "SOA",
+                        "PTR",
+                        "SRV",
+                    ],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
             ),
-            vol.Optional("certificate_days", default=merged["certificate_days"]): selector.NumberSelector(
-                selector.NumberSelectorConfig(min=0, max=365, step=1, mode=selector.NumberSelectorMode.BOX)
+            vol.Optional(
+                "certificate_days", default=merged["certificate_days"]
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=365, step=1, mode=selector.NumberSelectorMode.BOX
+                )
             ),
-            vol.Optional("udp_request_hex", default=merged["udp_request_hex"]): selector.TextSelector(),
-            vol.Optional("udp_response_hex", default=merged["udp_response_hex"]): selector.TextSelector(),
-            vol.Optional("history_retention_days", default=merged["history_retention_days"]): selector.NumberSelector(
-                selector.NumberSelectorConfig(min=1, max=365, step=1, mode=selector.NumberSelectorMode.BOX)
+            vol.Optional(
+                "udp_request_hex", default=merged["udp_request_hex"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "udp_response_hex", default=merged["udp_response_hex"]
+            ): selector.TextSelector(),
+            vol.Optional(
+                "history_retention_days", default=merged["history_retention_days"]
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1, max=365, step=1, mode=selector.NumberSelectorMode.BOX
+                )
             ),
             vol.Optional(
                 CONF_GROUP, default=merged[CONF_GROUP]
@@ -428,7 +492,11 @@ def _normalize_options(
     try:
         raw_retention = user_input.get("history_retention_days", 365)
         retention = int(raw_retention)
-        if isinstance(raw_retention, bool) or float(raw_retention) != retention or not 1 <= retention <= 365:
+        if (
+            isinstance(raw_retention, bool)
+            or float(raw_retention) != retention
+            or not 1 <= retention <= 365
+        ):
             raise ValueError
         values["history_retention_days"] = retention
     except (TypeError, ValueError, OverflowError):
@@ -556,7 +624,10 @@ class ProbulatorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         defaults = _default_options(self._pending_preset)
         defaults["probe_type"] = {
-            "web": "https", "dns": "dns", "ssh": "ssh", "smtp": "smtp",
+            "web": "https",
+            "dns": "dns",
+            "ssh": "ssh",
+            "smtp": "smtp",
         }.get(self._pending_preset, "tcp")
         errors: dict[str, str] = {}
         suggested = user_input or defaults

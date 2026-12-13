@@ -393,14 +393,35 @@ async def _async_heartbeat(hass: HomeAssistant, call: ServiceCall) -> None:
 
 async def _async_report(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
     _manager_obj, targets = _targets_for_call(hass, call)
-    rows = [{"name": target.entry.title, "target_id": target.target_id, "availability_windows": target.history.report(datetime.now(UTC)), "incidents": target.history.incident_report(limit=2048)} for target in targets]
+    rows = [
+        {
+            "name": target.entry.title,
+            "target_id": target.target_id,
+            "availability_windows": target.history.report(datetime.now(UTC)),
+            "incidents": target.history.incident_report(limit=2048),
+        }
+        for target in targets
+    ]
     return {"targets": rows, "csv": report_csv(rows)}
 
 
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register administrator-only HA Probulator actions."""
-    async_register_admin_service(hass, DOMAIN, "heartbeat", partial(_async_heartbeat, hass), schema=vol.Schema({vol.Required(ATTR_TARGET_ID): cv.string}))
-    async_register_admin_service(hass, DOMAIN, "report", partial(_async_report, hass), schema=vol.Schema(TARGET_SCHEMA), supports_response=SupportsResponse.ONLY)
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "heartbeat",
+        partial(_async_heartbeat, hass),
+        schema=vol.Schema({vol.Required(ATTR_TARGET_ID): cv.string}),
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "report",
+        partial(_async_report, hass),
+        schema=vol.Schema(TARGET_SCHEMA),
+        supports_response=SupportsResponse.ONLY,
+    )
     async_register_admin_service(
         hass,
         DOMAIN,

@@ -1,4 +1,5 @@
 """Bounded, asynchronous application-level probes."""
+
 from __future__ import annotations
 
 import asyncio
@@ -12,6 +13,7 @@ import socket
 import ssl
 import struct
 import time
+from contextlib import suppress
 from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
@@ -79,7 +81,9 @@ def _text(value: Any, maximum: int) -> str:
     return value
 
 
-def normalize_protocol_options(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+def normalize_protocol_options(
+    raw: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, str]]:
     """Validate the same options for UI setup, reconfiguration and imports."""
     values = dict(DEFAULT_PROTOCOL_OPTIONS)
     errors: dict[str, str] = {}
@@ -112,7 +116,13 @@ def normalize_protocol_options(raw: dict[str, Any]) -> tuple[dict[str, Any], dic
 
     if kind in {"http", "https", "ws", "wss", "rtsp"}:
         path = text_field("probe_path", 2048)
-        if not path.startswith("/") or path.startswith("//") or "#" in path or "\\" in path or any(c.isspace() for c in path):
+        if (
+            not path.startswith("/")
+            or path.startswith("//")
+            or "#" in path
+            or "\\" in path
+            or any(c.isspace() for c in path)
+        ):
             errors["probe_path"] = "invalid_probe_option"
         if kind == "rtsp" and not path.isascii():
             errors["probe_path"] = "invalid_probe_option"
@@ -121,7 +131,13 @@ def normalize_protocol_options(raw: dict[str, Any]) -> tuple[dict[str, Any], dic
         text_field("http_contains", 1024)
         pointer = text_field("json_pointer", 512)
         expected = text_field("json_expected", 4096)
-        if pointer and (not pointer.startswith("/") or any(part.count("~") != part.count("~0") + part.count("~1") for part in pointer.split("/"))):
+        if pointer and (
+            not pointer.startswith("/")
+            or any(
+                part.count("~") != part.count("~0") + part.count("~1")
+                for part in pointer.split("/")
+            )
+        ):
             errors["json_pointer"] = "invalid_probe_option"
         if pointer or expected:
             try:
@@ -136,7 +152,17 @@ def normalize_protocol_options(raw: dict[str, Any]) -> tuple[dict[str, Any], dic
         except (ValueError, dns.exception.DNSException, UnicodeError):
             errors["dns_name"] = "invalid_probe_option"
         record_type = raw.get("dns_type", "A")
-        if not isinstance(record_type, str) or record_type not in {"A", "AAAA", "MX", "TXT", "NS", "CNAME", "SOA", "PTR", "SRV"}:
+        if not isinstance(record_type, str) or record_type not in {
+            "A",
+            "AAAA",
+            "MX",
+            "TXT",
+            "NS",
+            "CNAME",
+            "SOA",
+            "PTR",
+            "SRV",
+        }:
             errors["dns_type"] = "invalid_probe_option"
         else:
             values["dns_type"] = record_type
@@ -163,7 +189,11 @@ def _json_value(value: Any, pointer: str) -> Any:
     for token in pointer.split("/")[1:]:
         token = token.replace("~1", "/").replace("~0", "~")
         if isinstance(value, list):
-            if not token.isascii() or not token.isdigit() or (len(token) > 1 and token.startswith("0")):
+            if (
+                not token.isascii()
+                or not token.isdigit()
+                or (len(token) > 1 and token.startswith("0"))
+            ):
                 raise KeyError(token)
             value = value[int(token)]
         elif isinstance(value, dict):
@@ -180,7 +210,9 @@ def _tls_context() -> ssl.SSLContext:
 
 async def _open(host: str, port: int, *, tls: bool = False):
     context = await asyncio.to_thread(_tls_context) if tls else None
-    return await asyncio.open_connection(host, port, ssl=context, limit=MAX_LINE, happy_eyeballs_delay=0.25, interleave=1)
+    return await asyncio.open_connection(
+        host, port, ssl=context, limit=MAX_LINE, happy_eyeballs_delay=0.25, interleave=1
+    )
 
 
 async def _read_line(reader: asyncio.StreamReader) -> bytes:
@@ -197,7 +229,9 @@ async def _reject_redirect(_session, _context, _params):
     raise ProtocolFailure("unexpected_redirect")
 
 
-async def _http(host: str, port: int, kind: str, options: dict[str, Any]) -> dict[str, Any]:
+async def _http(
+    host: str, port: int, kind: str, options: dict[str, Any]
+) -> dict[str, Any]:
     base = URL.build(scheme=kind, host=host, port=port)
     path = URL(options["probe_path"])
     if path.is_absolute() or path.host is not None or path.fragment:
@@ -205,7 +239,13 @@ async def _http(host: str, port: int, kind: str, options: dict[str, Any]) -> dic
     url = base.join(path)
     trace = aiohttp.TraceConfig()
     trace.on_request_redirect.append(_reject_redirect)
-    async with aiohttp.ClientSession(trace_configs=[trace], trust_env=False, auto_decompress=False, cookie_jar=aiohttp.DummyCookieJar(), headers={"Accept-Encoding": "identity"}) as session:
+    async with aiohttp.ClientSession(
+        trace_configs=[trace],
+        trust_env=False,
+        auto_decompress=False,
+        cookie_jar=aiohttp.DummyCookieJar(),
+        headers={"Accept-Encoding": "identity"},
+    ) as session:
         if kind in {"ws", "wss"}:
             async with session.ws_connect(url, max_msg_size=MAX_BODY) as ws:
                 return {"http_status": 101, "websocket": not ws.closed}
@@ -217,7 +257,10 @@ async def _http(host: str, port: int, kind: str, options: dict[str, Any]) -> dic
             expected = options["json_expected"]
             if not contains and not expected:
                 return details
-            if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+            if (
+                response.headers.get("Content-Encoding", "identity").lower()
+                != "identity"
+            ):
                 raise ProtocolFailure("unsupported_encoding", **details)
             body = bytearray()
             async for chunk in response.content.iter_chunked(8192):
@@ -232,12 +275,23 @@ async def _http(host: str, port: int, kind: str, options: dict[str, Any]) -> dic
                 raise ProtocolFailure("http_content_mismatch", **details)
             if expected:
                 try:
-                    actual = _json_value(json.loads(decoded, parse_constant=_reject_constant), options["json_pointer"])
+                    actual = _json_value(
+                        json.loads(decoded, parse_constant=_reject_constant),
+                        options["json_pointer"],
+                    )
                     wanted = json.loads(expected, parse_constant=_reject_constant)
-                    # Canonical JSON preserves the distinction between booleans and numbers.
-                    if json.dumps(actual, sort_keys=True, ensure_ascii=False) != json.dumps(wanted, sort_keys=True, ensure_ascii=False):
+                    # Canonical JSON distinguishes booleans from numbers.
+                    if json.dumps(
+                        actual, sort_keys=True, ensure_ascii=False
+                    ) != json.dumps(wanted, sort_keys=True, ensure_ascii=False):
                         raise ValueError
-                except (ValueError, KeyError, IndexError, TypeError, RecursionError) as exc:
+                except (
+                    ValueError,
+                    KeyError,
+                    IndexError,
+                    TypeError,
+                    RecursionError,
+                ) as exc:
                     raise ProtocolFailure("http_json_mismatch", **details) from exc
             return details
 
@@ -249,7 +303,9 @@ async def _dns(host: str, port: int, options: dict[str, Any]) -> dict[str, Any]:
     resolver.nameservers = list(dict.fromkeys(address[4][0] for address in addresses))
     resolver.port = port
     try:
-        answer = await resolver.resolve(options["dns_name"], options["dns_type"], search=False)
+        answer = await resolver.resolve(
+            options["dns_name"], options["dns_type"], search=False
+        )
     except dns.resolver.NXDOMAIN as exc:
         raise ProtocolFailure("dns_nxdomain") from exc
     except dns.resolver.NoAnswer as exc:
@@ -266,7 +322,17 @@ async def _icmp(host: str) -> dict[str, Any]:
     if binary is None:
         raise ProtocolFailure("icmp_unavailable")
     try:
-        proc = await asyncio.create_subprocess_exec(binary, "-n", "-c", "1", "--", host, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"})
+        proc = await asyncio.create_subprocess_exec(
+            binary,
+            "-n",
+            "-c",
+            "1",
+            "--",
+            host,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+            env={**os.environ, "LC_ALL": "C"},
+        )
     except (PermissionError, FileNotFoundError) as exc:
         raise ProtocolFailure("icmp_unavailable") from exc
     try:
@@ -274,10 +340,8 @@ async def _icmp(host: str) -> dict[str, Any]:
         result = proc.returncode
     finally:
         if proc.returncode is None:
-            try:
+            with suppress(ProcessLookupError):
                 proc.kill()
-            except ProcessLookupError:
-                pass
             await proc.wait()
     if result != 0:
         raise ProtocolFailure("icmp_no_reply" if result == 1 else "icmp_unavailable")
@@ -298,7 +362,9 @@ def _ntp_read(data: bytes, anchor: float) -> float:
     return seconds + era * 2**32 + fraction / 2**32 - NTP_EPOCH
 
 
-async def _udp(host: str, port: int, kind: str, options: dict[str, Any]) -> dict[str, Any]:
+async def _udp(
+    host: str, port: int, kind: str, options: dict[str, Any]
+) -> dict[str, Any]:
     loop = asyncio.get_running_loop()
     addresses = await loop.getaddrinfo(host, port, type=socket.SOCK_DGRAM)
     family, socktype, proto, _, address = addresses[0]
@@ -317,11 +383,22 @@ async def _udp(host: str, port: int, kind: str, options: dict[str, Any]) -> dict
                 raise ProtocolFailure("udp_response_mismatch")
             return {"response_bytes": len(data)}
         t4 = time.time()
-        if len(data) < 48 or data[0] & 7 != 4 or (data[0] >> 6) == 3 or not 1 <= data[1] <= 15 or data[24:32] != request[40:48] or data[32:40] == bytes(8) or data[40:48] == bytes(8):
+        if (
+            len(data) < 48
+            or data[0] & 7 != 4
+            or (data[0] >> 6) == 3
+            or not 1 <= data[1] <= 15
+            or data[24:32] != request[40:48]
+            or data[32:40] == bytes(8)
+            or data[40:48] == bytes(8)
+        ):
             raise ProtocolFailure("ntp_invalid_response")
         t2 = _ntp_read(data[32:40], t4)
         t3 = _ntp_read(data[40:48], t4)
-        return {"ntp_stratum": data[1], "clock_offset_ms": round(((t2 - t1) + (t3 - t4)) * 500, 3)}
+        return {
+            "ntp_stratum": data[1],
+            "clock_offset_ms": round(((t2 - t1) + (t3 - t4)) * 500, 3),
+        }
 
 
 async def _smtp_reply(reader: asyncio.StreamReader, code: bytes) -> list[bytes]:
@@ -336,14 +413,21 @@ async def _smtp_reply(reader: asyncio.StreamReader, code: bytes) -> list[bytes]:
     raise ProtocolFailure("response_too_large")
 
 
-async def _stream(host: str, port: int, kind: str, options: dict[str, Any]) -> dict[str, Any]:
+async def _stream(
+    host: str, port: int, kind: str, options: dict[str, Any]
+) -> dict[str, Any]:
     reader, writer = await _open(host, port, tls=kind in {"tls", "mqtts"})
     try:
         if kind == "tls":
             cert = writer.get_extra_info("ssl_object").getpeercert()
             expiry = ssl.cert_time_to_seconds(cert["notAfter"])
             days = math.floor((expiry - time.time()) / 86400)
-            details = {"certificate_days_remaining": days, "certificate_expires_at": datetime.fromtimestamp(expiry, UTC).isoformat()}
+            details = {
+                "certificate_days_remaining": days,
+                "certificate_expires_at": datetime.fromtimestamp(
+                    expiry, UTC
+                ).isoformat(),
+            }
             if days < options["certificate_days"]:
                 raise ProtocolFailure("certificate_expiring", **details)
             return details
@@ -359,16 +443,24 @@ async def _stream(host: str, port: int, kind: str, options: dict[str, Any]) -> d
                 writer.write(b"EHLO probulator.invalid\r\n")
                 await writer.drain()
                 capabilities = await _smtp_reply(reader, b"250")
-                if not any(line[4:].strip().upper() == b"STARTTLS" for line in capabilities):
+                if not any(
+                    line[4:].strip().upper() == b"STARTTLS" for line in capabilities
+                ):
                     raise ProtocolFailure("smtp_starttls_unavailable")
                 writer.write(b"STARTTLS\r\n")
                 await writer.drain()
                 await _smtp_reply(reader, b"220")
-                await writer.start_tls(await asyncio.to_thread(_tls_context), server_hostname=host)
+                await writer.start_tls(
+                    await asyncio.to_thread(_tls_context), server_hostname=host
+                )
             return {"protocol_confirmed": True}
         if kind in {"mqtt", "mqtts"}:
             client_id = ("probulator-" + secrets.token_hex(6)).encode("ascii")
-            payload = b"\x00\x04MQTT\x04\x02\x00\x0a" + struct.pack("!H", len(client_id)) + client_id
+            payload = (
+                b"\x00\x04MQTT\x04\x02\x00\x0a"
+                + struct.pack("!H", len(client_id))
+                + client_id
+            )
             writer.write(b"\x10" + bytes([len(payload)]) + payload)
             await writer.drain()
             reply = await reader.readexactly(4)
@@ -398,7 +490,15 @@ async def _stream(host: str, port: int, kind: str, options: dict[str, Any]) -> d
         writer.close()
 
 
-async def async_protocol_probe(host: str, port: int, *, timeout: float, retries: int, retry_delay: float, options: dict[str, Any]) -> ProbeSample:
+async def async_protocol_probe(
+    host: str,
+    port: int,
+    *,
+    timeout: float,
+    retries: int,
+    retry_delay: float,
+    options: dict[str, Any],
+) -> ProbeSample:
     """Run one bounded cycle; preserve sanitized categories and cancellation."""
     options, errors = normalize_protocol_options(options)
     if errors:
@@ -423,7 +523,9 @@ async def async_protocol_probe(host: str, port: int, *, timeout: float, retries:
                 else:
                     details = await _stream(host, port, kind, options)
             latency = details.get("icmp_round_trip_ms", (loop.time() - started) * 1000)
-            return ProbeSample(datetime.now(UTC), True, round(latency, 3), attempt, details=details)
+            return ProbeSample(
+                datetime.now(UTC), True, round(latency, 3), attempt, details=details
+            )
         except ProtocolFailure as exc:
             error, details = exc.code, exc.details
         except (ssl.SSLCertVerificationError, aiohttp.ClientConnectorCertificateError):

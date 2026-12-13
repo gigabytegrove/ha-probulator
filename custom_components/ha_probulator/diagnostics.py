@@ -14,7 +14,20 @@ from .const import DATA_MANAGER, DOMAIN
 from .coordinator import ProbulatorCoordinator
 from .runtime import ProbulatorRuntimeManager
 
-TO_REDACT = {CONF_HOST, "target", "probe_path", "http_contains", "json_pointer", "json_expected", "dns_name", "udp_request_hex", "udp_response_hex", "notify_action", "logical_device", "maintenance_schedule"}
+TO_REDACT = {
+    CONF_HOST,
+    "target",
+    "probe_path",
+    "http_contains",
+    "json_pointer",
+    "json_expected",
+    "dns_name",
+    "udp_request_hex",
+    "udp_response_hex",
+    "notify_action",
+    "logical_device",
+    "maintenance_schedule",
+}
 
 
 async def async_get_config_entry_diagnostics(

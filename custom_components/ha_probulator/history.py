@@ -1,4 +1,5 @@
 """Bounded observation-based uptime and persistent incident history."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -17,11 +18,17 @@ def _iso(value: float | None) -> str | None:
 class AvailabilityHistory:
     """Maintain compact observed intervals without assuming uptime during gaps."""
 
-    def __init__(self, data: dict[str, Any] | None = None, *, retention_days: int = 365):
+    def __init__(
+        self, data: dict[str, Any] | None = None, *, retention_days: int = 365
+    ):
         data = data or {}
         self.retention = min(365, max(1, retention_days)) * 86400
-        self.intervals = [list(item) for item in data.get("intervals", [])][-MAX_INTERVALS:]
-        self.incidents = [dict(item) for item in data.get("incidents", [])][-MAX_INCIDENTS:]
+        self.intervals = [list(item) for item in data.get("intervals", [])][
+            -MAX_INTERVALS:
+        ]
+        self.incidents = [dict(item) for item in data.get("incidents", [])][
+            -MAX_INCIDENTS:
+        ]
         active = data.get("active")
         self.active = dict(active) if isinstance(active, dict) else None
         # Deliberately never restore the prior observation as a continuous session.
@@ -32,17 +39,25 @@ class AvailabilityHistory:
     def _interval(self, start: float, end: float, state: str) -> None:
         if end <= start or state == "unknown":
             return
-        if self.intervals and self.intervals[-1][1] == start and self.intervals[-1][2] == state:
+        if (
+            self.intervals
+            and self.intervals[-1][1] == start
+            and self.intervals[-1][2] == state
+        ):
             self.intervals[-1][1] = end
         else:
             self.intervals.append([start, end, state])
 
     def _prune(self, now: float) -> None:
         cutoff = now - self.retention
-        self.intervals = [item for item in self.intervals[-MAX_INTERVALS:] if item[1] > cutoff]
+        self.intervals = [
+            item for item in self.intervals[-MAX_INTERVALS:] if item[1] > cutoff
+        ]
         if self.intervals and self.intervals[0][0] < cutoff:
             self.intervals[0][0] = cutoff
-        self.incidents = [item for item in self.incidents[-MAX_INCIDENTS:] if item["end"] > cutoff]
+        self.incidents = [
+            item for item in self.incidents[-MAX_INCIDENTS:] if item["end"] > cutoff
+        ]
 
     def observe(self, at: datetime, state: str, *, maximum_gap: float) -> None:
         """Observe a debounced status, never filling a stale or restarted interval."""
@@ -66,13 +81,22 @@ class AvailabilityHistory:
                 self.active["uncertain"] = True
         if state == "offline":
             if self.active is None:
-                self.active = {"start": now, "last_observed": now, "observed_downtime": 0.0, "uncertain": False}
+                self.active = {
+                    "start": now,
+                    "last_observed": now,
+                    "observed_downtime": 0.0,
+                    "uncertain": False,
+                }
             else:
                 self.active["last_observed"] = now
         elif self.active and state == "unknown":
             self.active["uncertain"] = True
         elif self.active:
-            closed = {**self.active, "end": now, "resolution": "recovered" if state == "available" else "maintenance"}
+            closed = {
+                **self.active,
+                "end": now,
+                "resolution": "recovered" if state == "available" else "maintenance",
+            }
             self.incidents.append(closed)
             self.active = None
         self.last = (now, state, max(1.0, maximum_gap))
@@ -86,7 +110,9 @@ class AvailabilityHistory:
         known = values["available"] + values["offline"]
         observed = known + values["planned"]
         return {
-            "availability": round(values["available"] / known * 100, 4) if known else None,
+            "availability": round(values["available"] / known * 100, 4)
+            if known
+            else None,
             "coverage": round(min(100, observed / span * 100), 4),
             "available_seconds": round(values["available"], 3),
             "offline_seconds": round(values["offline"], 3),
@@ -100,11 +126,21 @@ class AvailabilityHistory:
 
     @staticmethod
     def _public_incident(item: dict[str, Any]) -> dict[str, Any]:
-        return {**item, "start": _iso(item["start"]), "last_observed": _iso(item["last_observed"]), "end": _iso(item.get("end")), "observed_downtime": round(item["observed_downtime"], 3)}
+        return {
+            **item,
+            "start": _iso(item["start"]),
+            "last_observed": _iso(item["last_observed"]),
+            "end": _iso(item.get("end")),
+            "observed_downtime": round(item["observed_downtime"], 3),
+        }
 
     def incident_report(self, limit: int = 20) -> list[dict[str, Any]]:
         items = self.incidents + ([self.active] if self.active else [])
         return [self._public_incident(item) for item in reversed(items[-limit:])]
 
     def dump(self) -> dict[str, Any]:
-        return {"intervals": self.intervals, "incidents": self.incidents, "active": self.active}
+        return {
+            "intervals": self.intervals,
+            "incidents": self.incidents,
+            "active": self.active,
+        }
