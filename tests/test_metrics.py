@@ -81,6 +81,23 @@ class ProbeMetricsTests(unittest.TestCase):
         self.assertEqual(critical["quality"], "critical")
         self.assertEqual(critical["status"], "degraded")
 
+    def test_single_latency_spike_does_not_change_status(self) -> None:
+        states = [
+            self.metrics.record(self.sample(offset, True, latency))
+            for offset, latency in enumerate((20, 160, 20, 160, 20))
+        ]
+        self.assertEqual([state["status"] for state in states], ["online"] * 5)
+        self.assertEqual(states[1]["quality"], "warning")
+
+    def test_sustained_latency_degrades_and_recovers(self) -> None:
+        statuses = [
+            self.metrics.record(self.sample(offset, True, latency))["status"]
+            for offset, latency in enumerate((20, 160, 170, 180, 20))
+        ]
+        self.assertEqual(
+            statuses, ["online", "online", "degraded", "degraded", "online"]
+        )
+
     def test_rolling_window_limits_statistics_and_p95(self) -> None:
         self.metrics.record(self.sample(0, True, 10))
         self.metrics.record(self.sample(1, True, 20))

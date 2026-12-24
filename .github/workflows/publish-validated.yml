@@ -86,17 +86,17 @@ jobs:
           PY
           (cd dist && sha256sum "ha-probulator-$TAG.zip" > SHA256SUMS)
           unzip -t "dist/ha-probulator-$TAG.zip"
-          cat > dist/RELEASE_NOTES.md <<'NOTES'
-          **Focus:** First published GitHub release of HA Probulator's validated Home Assistant integration.
-
-          ## What this release provides
-          - Direct TCP endpoint monitoring from Home Assistant, without requiring ICMP/ping or an external server.
-          - Configurable retries, health thresholds, latency statistics, status-change events, device diagnostics, and optional dashboard cards.
-          - A versioned release for HACS users and a checksum-protected ZIP for manual installation.
-
-          ## Installation and limitations
-          Install this repository through HACS as a custom integration and restart Home Assistant, then add HA Probulator from Settings → Devices & services. A successful TCP connection proves only the selected port accepts connections; it does not establish application-level correctness. For the full feature reference and setup guidance, see README.md.
-          NOTES
+          python3 - > dist/RELEASE_NOTES.md <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          version = os.environ["TAG"].removeprefix("v")
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          match = re.search(rf"^## {re.escape(version)}(?=\s|$).*?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+          if match is None or not match.group(1).strip():
+              raise SystemExit(f"CHANGELOG.md has no notes for {version}")
+          print(match.group(1).strip())
+          PY
 
       - name: Publish GitHub release
         if: steps.verify.outputs.publish == 'true'

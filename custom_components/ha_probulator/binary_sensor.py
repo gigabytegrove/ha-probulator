@@ -49,6 +49,62 @@ class ProbulatorReachableSensor(ProbulatorEntity, BinarySensorEntity):
 
     _attr_translation_key = "reachable"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    # These change with every probe or repeat configuration. The dashboard cards
+    # need them live, but storing each version would fill the recorder database.
+    _unrecorded_attributes = frozenset(
+        {
+            "adaptive_polling",
+            "attempts",
+            "average_response_time_ms",
+            "consecutive_failures",
+            "consecutive_successes",
+            "critical_latency_ms",
+            "current_outage_duration_seconds",
+            "current_scan_interval",
+            "degraded_scan_interval",
+            "dependency_target_id",
+            "failed_probes",
+            "failure_threshold",
+            "flap_threshold",
+            "flap_transitions",
+            "flap_window",
+            "host",
+            "initial_stagger_seconds",
+            "integration_version",
+            "jitter_ms",
+            "last_check",
+            "last_failure",
+            "last_outage_duration_seconds",
+            "last_status_change",
+            "last_success",
+            "latency_history",
+            "longest_outage_duration_seconds",
+            "max_response_time_ms",
+            "mean_outage_duration_seconds",
+            "min_response_time_ms",
+            "offline_scan_interval",
+            "outage_count",
+            "p95_response_time_ms",
+            "port",
+            "probe_cycle_ms",
+            "probe_queue_wait_ms",
+            "quality",
+            "recovery_threshold",
+            "response_time_ms",
+            "retries",
+            "retry_delay",
+            "scan_interval",
+            "stable_since",
+            "success_rate",
+            "successful_probes",
+            "target",
+            "timeout",
+            "total_outage_duration_seconds",
+            "total_probes",
+            "warning_latency_ms",
+            "window_samples",
+        }
+    )
 
     def __init__(self, coordinator: ProbulatorCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator, entry, "reachable")

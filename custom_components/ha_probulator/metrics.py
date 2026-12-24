@@ -63,6 +63,9 @@ class ProbeMetrics:
         self.longest_outage_duration_seconds: float | None = None
         self.stable_since: datetime | None = None
         self._failure_streak_started: datetime | None = None
+        self._slow_streak = 0
+        self._normal_streak = 0
+        self._latency_degraded = False
         self.last_error: str | None = None
         self.latest: ProbeSample | None = None
 
@@ -77,7 +80,7 @@ class ProbeMetrics:
             return "unstable"
         if self.latest is not None and not self.latest.success:
             return "degraded"
-        if self.quality in {"warning", "critical"}:
+        if self._latency_degraded:
             return "degraded"
         return "online"
 
@@ -96,6 +99,28 @@ class ProbeMetrics:
     def flapping(self) -> bool:
         """Return whether the target is changing state unusually often."""
         return self.flap_transitions >= self.flap_threshold
+
+    def _record_latency(self, sample: ProbeSample) -> None:
+        """Debounce slow responses with the same thresholds as reachability.
+
+        `quality` always describes the latest probe. The status changes only when
+        slow responses persist, so one spike does not fire two status events.
+        """
+        if not sample.success or sample.latency_ms is None:
+            return
+        first_success = self.successful_probes == 0 or not any(
+            observed.success for observed in self._samples
+        )
+        if sample.latency_ms >= self.warning_latency_ms:
+            self._slow_streak += 1
+            self._normal_streak = 0
+            if first_success or self._slow_streak >= self.failure_threshold:
+                self._latency_degraded = True
+        else:
+            self._normal_streak += 1
+            self._slow_streak = 0
+            if self._normal_streak >= self.recovery_threshold:
+                self._latency_degraded = False
 
     def restore_persistent(self, data: dict[str, Any]) -> None:
         """Restore low-churn lifetime metadata from persistent storage."""
@@ -147,6 +172,7 @@ class ProbeMetrics:
         self.latest = sample
         self.last_check = sample.timestamp
         self.total_probes += 1
+        self._record_latency(sample)
         self._samples.append(
             _ObservedSample(sample.timestamp, sample.success, sample.latency_ms)
         )

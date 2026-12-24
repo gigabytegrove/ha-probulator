@@ -25,4 +25,5 @@ probe = importlib.import_module("custom_components.ha_probulator.probe")
 metrics = importlib.import_module("custom_components.ha_probulator.metrics")
 validation = importlib.import_module("custom_components.ha_probulator.validation")
 
+policy = importlib.import_module("custom_components.ha_probulator.policy")
 presets = importlib.import_module("custom_components.ha_probulator.presets")

@@ -54,13 +54,12 @@ from .const import (
     NAME,
 )
 from .metrics import ProbeMetrics
+from .policy import effective_status
 from .probe import async_tcp_probe
 from .runtime import ProbulatorRuntimeManager
 from .validation import format_target, safe_retries_for_budget
 
 _LOGGER = logging.getLogger(__name__)
-
-_BLOCKING_DEPENDENCY_STATUSES = {"offline", "dependency_offline", "disabled"}
 
 
 class ProbulatorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -172,23 +171,6 @@ class ProbulatorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return min(self.base_scan_interval, self.offline_scan_interval)
         return self.base_scan_interval
 
-    def _effective_status(
-        self,
-        *,
-        monitoring_enabled: bool,
-        maintenance: bool,
-        underlying_status: str,
-        dependency_status: str | None,
-    ) -> str:
-        """Return the user-facing status after runtime policy is applied."""
-        if not monitoring_enabled:
-            return "disabled"
-        if maintenance:
-            return "maintenance"
-        if dependency_status in _BLOCKING_DEPENDENCY_STATUSES:
-            return "dependency_offline"
-        return underlying_status
-
     def _metadata(
         self,
         snapshot: dict[str, Any],
@@ -199,11 +181,14 @@ class ProbulatorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> dict[str, Any]:
         """Attach configuration and runtime metadata to a metrics snapshot."""
         underlying_status = str(snapshot["status"])
-        effective_status = self._effective_status(
+        current_status = effective_status(
             monitoring_enabled=monitoring_enabled,
             maintenance=maintenance,
             underlying_status=underlying_status,
             dependency_status=dependency_status,
+            answering=(
+                snapshot["reachable"] is True and snapshot["consecutive_failures"] == 0
+            ),
         )
         maintenance_until = self.manager.maintenance_until(self.target_id)
         current_interval = self._adaptive_interval(underlying_status)
@@ -227,7 +212,7 @@ class ProbulatorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ),
                 "dependency_status": dependency_status,
                 "underlying_status": underlying_status,
-                "status": effective_status,
+                "status": current_status,
                 "scan_interval": self.base_scan_interval,
                 "current_scan_interval": current_interval,
                 "adaptive_polling": self.adaptive_polling,

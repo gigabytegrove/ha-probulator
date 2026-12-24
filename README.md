@@ -506,7 +506,7 @@ Every target has a native **Monitoring** switch. Turning monitoring off stops ac
 
 ### Dependencies
 
-A target can depend on another HA Probulator target. If the upstream target is unavailable, the dependent target becomes `dependency_offline` rather than looking like an unrelated outage. Configuration prevents dependency loops, and Home Assistant Repairs warns if a configured dependency later disappears.
+A target can depend on another HA Probulator target. If a dependent target stops answering while its upstream target is unavailable, it becomes `dependency_offline` rather than looking like an unrelated outage. If the upstream target is in Maintenance, dependents that stop answering are shown as `maintenance` too. A dependent target that still answers keeps its own status, and an upstream target with monitoring disabled has no effect. Configuration prevents dependency loops, and Home Assistant Repairs warns if a configured dependency later disappears.
 
 ### Flapping / instability
 
@@ -594,7 +594,7 @@ For example, with the default failure threshold of `2`:
 2. A second consecutive failed probe cycle changes the target to `offline` and the reachability binary sensor turns off.
 3. A successful probe recovers the target according to the configured recovery threshold.
 
-Latency at or above the warning/critical thresholds also produces a `degraded` status while the target remains reachable.
+Latency at or above the warning/critical thresholds also produces a `degraded` status while the target remains reachable. After the first probe, it takes as many consecutive slow probes as the failure threshold (2 by default), and it clears after the recovery threshold. The `quality` value always describes the latest probe.
 
 ## Probe model
 
