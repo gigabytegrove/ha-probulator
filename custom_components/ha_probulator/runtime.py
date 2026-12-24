@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 STORAGE_VERSION = 1
 STORAGE_KEY = f"{DOMAIN}.runtime"
 SAVE_DELAY_SECONDS = 10
+# Probe counters change constantly and are only written occasionally.
+METRICS_SAVE_DELAY_SECONDS = 300
 DEFAULT_MAX_CONCURRENT_PROBES = 20
 OVERALL_GROUP = "Overall"
 
@@ -48,6 +50,7 @@ class ProbulatorRuntimeManager:
         )
         self.probe_semaphore = asyncio.Semaphore(DEFAULT_MAX_CONCURRENT_PROBES)
         self._states: dict[str, dict[str, Any]] = {}
+        self._save_deadline: float | None = None
         self._coordinators: dict[str, ProbulatorCoordinator] = {}
         self._group_platforms: dict[str, dict[str, tuple[Any, Any]]] = {}
         self._group_entities: dict[str, dict[str, Any]] = {}
@@ -226,11 +229,25 @@ class ProbulatorRuntimeManager:
             },
         )
 
-    def _schedule_save(self) -> None:
-        self.store.async_delay_save(
-            lambda: {"targets": self._states},
-            SAVE_DELAY_SECONDS,
-        )
+    def _data_to_save(self) -> dict[str, Any]:
+        """Return the stored payload and allow the next save to be scheduled."""
+        self._save_deadline = None
+        return {"targets": self._states}
+
+    def _schedule_save(self, delay: float = SAVE_DELAY_SECONDS) -> None:
+        """Save within `delay` seconds.
+
+        Store.async_delay_save postpones a pending write each time it is called,
+        so frequent probes could postpone it forever. Keep the earliest deadline.
+        A deadline that has passed no longer counts, so a failed write cannot
+        prevent later ones.
+        """
+        now = self.hass.loop.time()
+        deadline = now + delay
+        if self._save_deadline is not None and now <= self._save_deadline <= deadline:
+            return
+        self._save_deadline = deadline
+        self.store.async_delay_save(self._data_to_save, delay)
 
     def monitoring_enabled(self, target_id: str) -> bool:
         """Return whether active probing is enabled."""
@@ -367,7 +384,7 @@ class ProbulatorRuntimeManager:
                 state[key] = value
                 changed = True
         if changed:
-            self._schedule_save()
+            self._schedule_save(METRICS_SAVE_DELAY_SECONDS)
 
     async def async_probe_targets(
         self,

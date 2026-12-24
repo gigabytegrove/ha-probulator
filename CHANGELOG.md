@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.2 - 2026-12-24
+
+Fixes for false alerts, database growth and lost settings:
+
+- Maintenance on an upstream target now covers dependents that stop answering. Previously they went `offline` and fired events during planned work.
+- A dependent target that still answers keeps its own status. Previously a failed probe of the upstream target marked healthy dependents `dependency_offline`.
+- Disabling monitoring on an upstream target no longer marks its dependents `dependency_offline`.
+- One slow response no longer switches the status to `degraded` and back. Slow responses now use the existing failure and recovery thresholds, 2 and 1 by default.
+- The recorder no longer stores the latency history, counters and configuration attributes with every probe (about 7 KB each time). The attributes remain available to cards, templates and automations. Use the individual sensors for history.
+- Maintenance and monitoring settings are saved within 10 seconds even when probes are frequent. Previously frequent probes could postpone the save until Home Assistant stopped, so a power failure lost them. Probe counters are saved at most every 5 minutes.
+- Entity IDs, configuration and card layouts are unchanged. Existing recorder data shrinks as Home Assistant purges old history.
+- GitHub release notes are now taken from this file.
+
+
 ## 1.3.1 - 2026-11-16
 
 Security and Home Assistant compatibility hardening:
